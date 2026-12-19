@@ -1,0 +1,561 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Дело № 1903 — Сильверния</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;600;800&family=Caveat:wght@500;700&family=PT+Mono&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --night:#0b1220;        /* ночная синь */
+    --night2:#101a2e;
+    --silver:#c9d3dd;       /* серебро */
+    --silver-dim:#8fa0b0;
+    --brass:#c9a86a;        /* латунь */
+    --wax:#9e3b3b;          /* сургуч */
+    --paper:#e9e2d0;        /* бумага дела */
+    --ink:#2b2b26;
+  }
+  *{margin:0;padding:0;box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{background:var(--night);color:var(--silver);font-family:'Playfair Display',serif;overflow-x:hidden}
+
+  /* ---- серебряная пыль (canvas) ---- */
+  #dust{position:fixed;inset:0;z-index:0;pointer-events:none}
+
+  /* ---- свет фонаря под курсором ---- */
+  .lamp-glow{position:fixed;width:340px;height:340px;border-radius:50%;pointer-events:none;z-index:1;
+    background:radial-gradient(circle,rgba(201,216,221,.10),transparent 70%);
+    transform:translate(-50%,-50%);transition:opacity .3s;opacity:0}
+  body:hover .lamp-glow{opacity:1}
+
+  header{position:fixed;top:0;left:0;right:0;z-index:10;display:flex;justify-content:space-between;align-items:center;
+    padding:18px 5vw;background:linear-gradient(to bottom,rgba(11,18,32,.9),rgba(11,18,32,0));
+    font-family:'PT Mono',monospace;font-size:13px;letter-spacing:.12em}
+  header .sigil{color:var(--brass)}
+  nav a{color:var(--silver-dim);text-decoration:none;margin-left:22px;transition:color .3s}
+  nav a:hover{color:var(--silver);text-shadow:0 0 12px rgba(201,211,221,.6)}
+
+  section{position:relative;z-index:2;padding:14vh 8vw}
+
+  /* ---- ГЕРОЙ ---- */
+  .hero{min-height:100vh;display:flex;flex-direction:column;justify-content:center;text-align:center}
+  .hero .case-no{font-family:'PT Mono',monospace;letter-spacing:.5em;color:var(--brass);font-size:14px}
+  .hero h1{font-size:clamp(42px,8vw,110px);font-weight:800;line-height:1.05;
+    color:var(--silver);letter-spacing:.04em;
+    background:linear-gradient(180deg,#f2f6fa 0%,#aebbc9 55%,#5b6a7a 100%);
+    -webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;
+    filter:drop-shadow(0 0 24px rgba(201,211,221,.18))}
+  .hero h1 .noir{display:block;font-size:.42em;letter-spacing:.55em;color:var(--brass);
+    -webkit-text-fill-color:var(--brass);font-weight:400}
+  .hero p{max-width:560px;margin:34px auto 0;font-size:19px;line-height:1.7;color:var(--silver-dim);font-style:italic}
+  .deco{width:220px;height:1px;margin:38px auto 0;background:linear-gradient(90deg,transparent,var(--brass),transparent);position:relative}
+  .deco::after{content:"◆";position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
+    color:var(--brass);font-size:11px;background:var(--night);padding:0 10px}
+
+  /* силуэт города */
+  .cityline{position:absolute;bottom:0;left:0;width:100%;pointer-events:none;opacity:.9}
+
+  /* ---- заголовки секций ---- */
+  .sec-head{display:flex;align-items:baseline;gap:22px;margin-bottom:56px}
+  .sec-head .num{font-family:'PT Mono',monospace;color:var(--wax);font-size:14px;letter-spacing:.2em}
+  .sec-head h2{font-size:clamp(28px,4vw,48px);font-weight:600;color:var(--paper)}
+  .sec-head .rule{flex:1;height:1px;background:linear-gradient(90deg,var(--brass),transparent)}
+
+  /* ---- лист дела ---- */
+  .dossier{background:var(--paper);color:var(--ink);border-radius:2px;max-width:920px;margin:0 auto;
+    padding:56px clamp(28px,6vw,72px);position:relative;
+    box-shadow:0 30px 80px rgba(0,0,0,.55);
+    background-image:
+      radial-gradient(ellipse at top left, rgba(158,59,59,.06), transparent 40%),
+      repeating-linear-gradient(0deg, transparent 0 27px, rgba(43,43,38,.05) 27px 28px);}
+  .dossier::before{content:"";position:absolute;inset:12px;border:1px solid rgba(43,43,38,.25);pointer-events:none}
+  .stamp{position:absolute;top:28px;right:34px;transform:rotate(-9deg);border:3px double var(--wax);
+    color:var(--wax);font-family:'PT Mono',monospace;font-size:15px;letter-spacing:.25em;
+    padding:10px 18px;opacity:.85;border-radius:4px}
+  .dossier h3{font-family:'Caveat',cursive;font-size:34px;color:#5a2e2e;margin-bottom:18px}
+  .dossier p{font-family:'PT Mono',monospace;font-size:14.5px;line-height:2;color:#3a3a33}
+  .dossier .redact{background:#3a3a33;color:#3a3a33;padding:0 6px;border-radius:2px;transition:.4s;cursor:help;user-select:none}
+  .dossier .redact:hover{color:var(--paper)}
+
+  /* ---- дедукционная доска ---- */
+  .board{max-width:980px;margin:0 auto;position:relative;min-height:520px;
+    background:
+      radial-gradient(ellipse at 30% 20%, rgba(201,168,106,.05), transparent 50%),
+      linear-gradient(135deg,#171f30,#0d1422);}
+  .board::before{content:"";position:absolute;inset:0;border:1px solid rgba(201,168,106,.25);pointer-events:none}
+  .clue{position:absolute;width:190px;padding:16px;cursor:pointer;transition:transform .35s, box-shadow .35s;
+    background:#e9e2d0;color:#2b2b26;font-family:'PT Mono',monospace;font-size:12.5px;line-height:1.55;
+    box-shadow:0 8px 24px rgba(0,0,0,.5)}
+  .clue::after{content:"";position:absolute;top:-7px;left:50%;transform:translateX(-50%);
+    border:8px solid transparent;border-bottom-color:var(--wax);width:0;height:0}
+  .clue:hover{transform:rotate(0deg) scale(1.05)!important;box-shadow:0 14px 40px rgba(201,168,106,.25);z-index:3}
+  .clue b{display:block;font-family:'Caveat',cursive;font-size:20px;margin-bottom:6px;color:#5a2e2e}
+  .clue.found{outline:2px solid var(--brass);outline-offset:4px}
+
+  .progress{max-width:980px;margin:26px auto 0;font-family:'PT Mono',monospace;font-size:13px;
+    letter-spacing:.15em;color:var(--silver-dim);display:flex;align-items:center;gap:16px}
+  .progress .bar{flex:1;height:2px;background:rgba(201,211,221,.15);position:relative}
+  .progress .bar i{position:absolute;inset:0;width:0%;background:var(--brass);transition:width .6s}
+
+  /* ---- персонажи ---- */
+  .cast{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:26px;max-width:1080px;margin:0 auto}
+  .card{position:relative;padding:34px 26px;background:linear-gradient(165deg,#141d30,#0d1422);
+    border:1px solid rgba(201,211,221,.14);overflow:hidden;transition:.4s}
+  .card::before{content:"";position:absolute;inset:0;opacity:0;transition:.4s;
+    background:radial-gradient(circle at 50% 0%, rgba(201,168,106,.14), transparent 60%)}
+  .card:hover{transform:translateY(-8px);border-color:rgba(201,168,106,.5)}
+  .card:hover::before{opacity:1}
+  .card .monogram{font-size:52px;color:var(--brass);opacity:.35;font-weight:800}
+  .card h3{font-size:22px;margin:10px 0 4px;color:var(--paper)}
+  .card .role{font-family:'PT Mono',monospace;font-size:11.5px;letter-spacing:.2em;color:var(--wax);text-transform:uppercase}
+  .card p{margin-top:14px;font-size:15px;line-height:1.7;color:var(--silver-dim)}
+
+  /* ================= МИНИ-ИГРЫ ================= */
+
+  /* общая подпись под заголовком игры */
+  .game-hint{max-width:640px;margin:0 auto 40px;text-align:center;font-style:italic;color:var(--silver-dim)}
+  .game-status{text-align:center;margin-top:24px;font-family:'PT Mono',monospace;font-size:13px;
+    letter-spacing:.15em;color:var(--silver-dim);transition:color .3s}
+  .game-status.win{color:var(--brass)}
+
+  /* ---- ФАЙЛ 04: газовый фонарь ---- */
+  .lantern-grid{display:flex;justify-content:center;gap:14px;flex-wrap:wrap;max-width:560px;margin:0 auto}
+  .lamp{width:80px;height:110px;position:relative;cursor:pointer;
+    background:radial-gradient(circle at bottom,#0b1220 0%,#1a253a 100%);
+    border:1px solid rgba(201,168,106,.3);
+    display:flex;align-items:center;justify-content:center;transition:all .3s ease}
+  .lamp::after{content:"✦";color:var(--silver-dim);font-size:16px;opacity:.4;transition:.3s}
+  .lamp::before{content:"";position:absolute;top:12px;left:50%;transform:translateX(-50%);
+    width:34px;height:42px;background:#c9a86a;
+    box-shadow:0 0 18px rgba(201,168,106,.6);
+    opacity:0;filter:blur(6px);transition:.3s}
+  .lamp.on::before{opacity:1;transform:translateX(-50%) scale(1.1)}
+  .lamp.on::after{color:var(--brass);opacity:1;text-shadow:0 0 12px rgba(201,168,106,.8)}
+  .lamp:hover:not(.on){border-color:rgba(201,211,221,.4);box-shadow:0 0 20px rgba(201,211,221,.15)}
+  .lamp.shake{animation:shake .35s}
+  @keyframes shake{
+    0%,100%{transform:translateX(0)}
+    25%{transform:translateX(-6px)}
+    75%{transform:translateX(6px)}
+  }
+
+  /* ---- ФАЙЛ 05: шифр канцелярии ---- */
+  .cipher-board{display:grid;grid-template-columns:1fr 1fr;gap:26px;max-width:720px;margin:0 auto;align-items:start}
+  .cipher-col{display:flex;flex-direction:column;gap:14px}
+  .cipher-col .col-title{font-family:'PT Mono',monospace;font-size:12px;letter-spacing:.2em;
+    color:var(--brass);text-transform:uppercase;margin-bottom:4px;text-align:center}
+  .card-small{padding:16px;background:var(--paper);color:var(--ink);
+    border:1px solid rgba(43,43,38,.2);font-family:'PT Mono',monospace;font-size:13px;
+    line-height:1.6;cursor:pointer;transition:.25s}
+  .card-small b{display:block;font-family:'Caveat',cursive;font-size:20px;color:#5a2e2e}
+  .card-small span{font-size:11.5px;color:#6a6a5e}
+  .card-small:hover{transform:translateY(-2px);box-shadow:0 8px 16px rgba(0,0,0,.35)}
+  .card-small.selected{outline:2px solid var(--brass);outline-offset:3px;transform:translateY(-2px)}
+  .card-small.matched{outline:2px solid var(--brass);outline-offset:3px;cursor:default}
+  .card-small.matched::after{content:"✓";float:right;color:var(--brass);font-weight:700}
+  .card-small.shake{animation:shake .35s}
+
+  /* ---- ФАЙЛ 06: следы на полу ---- */
+  .crime-scene{display:block;width:100%;max-width:960px;margin:0 auto;border-radius:4px;
+    border:1px solid rgba(201,168,106,.25)}
+  .crime-scene .spot{cursor:pointer;fill:transparent;stroke:var(--wax);stroke-width:2;
+    opacity:.35;transition:.3s}
+  .crime-scene .spot:hover{opacity:1;stroke:var(--silver);fill:rgba(201,168,106,.2)}
+  .crime-scene .spot.found{fill:var(--wax);stroke:transparent;opacity:1;cursor:default;
+    filter:drop-shadow(0 0 8px rgba(158,59,59,.8))}
+
+  footer{text-align:center;padding:60px 20px 80px;font-family:'PT Mono',monospace;font-size:12px;
+    letter-spacing:.2em;color:var(--silver-dim)}
+  footer .sigil{color:var(--brass);display:block;margin-bottom:14px}
+
+  /* появление при скролле */
+  .reveal{opacity:0;transform:translateY(36px);transition:opacity .9s ease,transform .9s ease}
+  .reveal.on{opacity:1;transform:none}
+
+  @media(max-width:760px){
+    .clue{position:static!important;margin:0 auto 26px;transform:none!important}
+    .board{min-height:0;padding:40px 20px}
+    .board::before{inset:8px}
+    nav a{margin-left:12px;font-size:11px}
+    .cipher-board{grid-template-columns:1fr}
+  }
+</style>
+</head>
+<body>
+
+<canvas id="dust"></canvas>
+<div class="lamp-glow"></div>
+
+<header>
+  <span class="sigil">✦ ДЕЛО № 1903</span>
+  <nav>
+    <a href="#case">Дело</a>
+    <a href="#board">Улики</a>
+    <a href="#cast">Подозреваемые</a>
+    <a href="#lantern">Фонарь</a>
+    <a href="#cipher">Шифр</a>
+    <a href="#footprints">Следы</a>
+  </nav>
+</header>
+
+<!-- ГЕРОЙ -->
+<section class="hero">
+  <div class="case-no reveal">ВЕЛИЧЕСТВЕННЫЙ МЕГАПОЛИС · ТРЕТИЙ ГОД ПРАВЛЕНИЯ КОРОЛЕВЫ ФЕЛИАНЫ</div>
+  <h1 class="reveal">СИЛЬВЕРНИЯ<span class="noir">SILVER PALACE</span></h1>
+  <p class="reveal">«Город стоит на перепутье блеска и тлена, где явь неотличима от сказки.
+     След преступника ведёт сквозь бальную залу и подземку, мимо газовых фонарей
+     и серебряных шпилей. Лампа зажжена. Начинаем расследование.»</p>
+  <div class="deco reveal"></div>
+  <svg class="cityline" viewBox="0 0 1440 220" preserveAspectRatio="none">
+    <g fill="#060b14">
+      <rect x="0" y="120" width="130" height="100"/><rect x="150" y="80" width="60" height="140"/>
+      <rect x="240" y="130" width="90" height="90"/><rect x="360" y="60" width="40" height="160"/>
+      <polygon points="430,220 430,90 450,60 470,90 470,220"/><rect x="500" y="110" width="70" height="110"/>
+      <rect x="600" y="140" width="110" height="80"/><polygon points="740,220 740,50 760,20 780,50 780,220"/>
+      <rect x="810" y="100" width="55" height="120"/><rect x="900" y="125" width="95" height="95"/>
+      <rect x="1030" y="70" width="45" height="150"/><rect x="1100" y="135" width="100" height="85"/>
+      <polygon points="1230,220 1230,85 1255,55 1280,85 1280,220"/><rect x="1310" y="115" width="70" height="105"/>
+      <rect x="1400" y="100" width="40" height="120"/>
+    </g>
+    <g fill="#c9a86a" opacity=".5">
+      <rect x="168" y="100" width="6" height="6"/><rect x="185" y="120" width="6" height="6"/>
+      <rect x="375" y="90" width="6" height="6"/><rect x="515" y="130" width="6" height="6"/>
+      <rect x="755" y="80" width="6" height="6"/><rect x="1045" y="95" width="6" height="6"/>
+      <rect x="1120" y="150" width="6" height="6"/><rect x="1330" y="135" width="6" height="6"/>
+    </g>
+  </svg>
+</section>
+
+<!-- ДЕЛО -->
+<section id="case">
+  <div class="sec-head reveal"><span class="num">ФАЙЛ 01</span><h2>Лист дела</h2><div class="rule"></div></div>
+  <div class="dossier reveal">
+    <div class="stamp">СЕКРЕТНО · КАНЦЕЛЯРИЯ СИЛЬВЕРНИИ</div>
+    <h3>Запись детектива, 14 октября, поздний вечер</h3>
+    <p>Выстрел прозвучал в полночь — там, где серебро встречается с тенью. Жертва:
+       <span class="redact">аудиофамилия изъята по приказу канцелярии</span>. Место:
+       Серебряный дворец, третий балкон западного крыла. Свидетели утверждают, что
+       видели фигуру в плаще цвета полночи. Совпадение? В Сильвернии не бывает совпадений.
+       Рекомендую продолжить: наведите курсор на засвеченные фрагменты протокола.</p>
+  </div>
+</section>
+
+<!-- ДЕДУКЦИОННАЯ ДОСКА -->
+<section id="board">
+  <div class="sec-head reveal"><span class="num">ФАЙЛ 02</span><h2>Дедукционная доска</h2><div class="rule"></div></div>
+  <p class="reveal" style="max-width:640px;margin:0 auto 40px;text-align:center;font-style:italic;color:var(--silver-dim)">
+    Нажмите на улику, чтобы отметить её как изученную. Когда все нити стянутся — карта прояснится.</p>
+  <div class="board reveal" id="boardEl">
+    <div class="clue" data-clue style="left:6%;top:12%;transform:rotate(-4deg)"><b>Гильза</b>Калибр — 7 мм «люмьер». Орудие серебряного литья.</div>
+    <div class="clue" data-clue style="right:8%;top:8%;transform:rotate(5deg)"><b>Билет Экспресса</b>Класс «полночь». Отправление — за час до выстрела.</div>
+    <div class="clue" data-clue style="left:14%;top:52%;transform:rotate(3deg)"><b>Бутон белой розы</b>Срезан сегодня. На балу такие не дарят.</div>
+    <div class="clue" data-clue style="right:12%;top:48%;transform:rotate(-6deg)"><b>Ключ-шестерёнка</b>От служебного лифта дворца. Кто-то спускался в подземку.</div>
+    <div class="clue" data-clue style="left:40%;top:34%;transform:rotate(2deg)"><b>Записка</b>«Сказка кончается в полночь. Не опаздывай. — З.»</div>
+    <div class="clue" data-clue style="left:38%;top:78%;transform:rotate(-3deg)"><b>Стекло маски</b>Треснуло. Под ним — ни лица, ни тени.</div>
+  </div>
+  <div class="progress reveal"><span>УЛИКИ СОБРАНЫ</span><div class="bar"><i id="barFill"></i></div><span id="barText">0 / 6</span></div>
+</section>
+
+<!-- ПОДОЗРЕВАЕМЫЕ -->
+<section id="cast">
+  <div class="sec-head reveal"><span class="num">ФАЙЛ 03</span><h2>Лица дела</h2><div class="rule"></div></div>
+  <div class="cast">
+    <div class="card reveal"><div class="monogram">А</div><h3>Детектив</h3><div class="role">вы · соискатель истины</div>
+      <p>Вернулись в город с пустой памятью и полным портфелем вопросов. Единственный, кому канцелярия доверила это дело.</p></div>
+    <div class="card reveal"><div class="monogram">З</div><h3>Золушка</h3><div class="role">пепел и порох</div>
+      <p>«Мачеха приучила меня к молчанию. Теперь я говорю выстрелами». Сказка, закопанная под пеплом старого мегаполиса.</p></div>
+    <div class="card reveal"><div class="monogram">Ф</div><h3>Королева Фелиана</h3><div class="role">третий год правления</div>
+      <p>Держит баланс между блеском Серебряного дворца и туманом нижних кварталов. Её улыбка — тоже улика.</p></div>
+    <div class="card reveal"><div class="monogram">С</div><h3>Серебрий</h3><div class="role">элемент № неизвестен</div>
+      <p>Металл, на котором стоит Сильверния. Он светится, слушает и, кажется, запоминает всё, что происходит в городе.</p></div>
+  </div>
+</section>
+
+<!-- МИНИ-ИГРА 1: ГАЗОВЫЙ ФОНАРЬ -->
+<section id="lantern">
+  <div class="sec-head reveal"><span class="num">ФАЙЛ 04</span><h2>Газовый фонарь</h2><div class="rule"></div></div>
+  <p class="game-hint reveal">
+    Найдите верную последовательность: фонари загораются по сигналу из канцелярии.
+    Ошибётесь трижды — шифр сбросится.
+  </p>
+  <div class="lantern-grid reveal">
+    <div class="lamp" data-id="0"></div>
+    <div class="lamp" data-id="1"></div>
+    <div class="lamp" data-id="2"></div>
+    <div class="lamp" data-id="3"></div>
+  </div>
+  <div class="game-status reveal" id="lanternStatus">ПОПЫТОК: 3</div>
+</section>
+
+<!-- МИНИ-ИГРА 2: ШИФР КАНЦЕЛЯРИИ -->
+<section id="cipher">
+  <div class="sec-head reveal"><span class="num">ФАЙЛ 05</span><h2>Шифр канцелярии</h2><div class="rule"></div></div>
+  <p class="game-hint reveal">
+    Сопоставьте улики с теми, кто оставил след. Выберите одну улику, затем — одного из «лиц дела».
+    Верная пара фиксируется, неверная — дрожит.
+  </p>
+  <div class="cipher-board reveal">
+    <div class="cipher-col" id="cluesCol">
+      <div class="col-title">улики</div>
+      <div class="card-small" data-pair="0"><b>Гильза</b><span>Калибр 7 мм «люмьер», серебряное литьё</span></div>
+      <div class="card-small" data-pair="1"><b>Билет Экспресса</b><span>Класс «полночь», час до выстрела</span></div>
+      <div class="card-small" data-pair="2"><b>Бутон белой розы</b><span>Срезан сегодня. На балу такие не дарят</span></div>
+    </div>
+    <div class="cipher-col" id="suspectsCol">
+      <div class="col-title">лица дела</div>
+      <div class="card-small" data-pair="0"><b>Золушка</b><span>Пепел и порох</span></div>
+      <div class="card-small" data-pair="1"><b>Королева Фелиана</b><span>Третий год правления</span></div>
+      <div class="card-small" data-pair="2"><b>Серебрий</b><span>Элемент № неизвестен</span></div>
+    </div>
+  </div>
+  <div class="game-status reveal" id="cipherStatus">ПАРЫ: 0 / 3</div>
+</section>
+
+<!-- МИНИ-ИГРА 3: СЛЕДЫ НА ПОЛУ -->
+<section id="footprints">
+  <div class="sec-head reveal"><span class="num">ФАЙЛ 06</span><h2>Следы на полу</h2><div class="rule"></div></div>
+  <p class="game-hint reveal">
+    Найдите три улики на панораме ночной улицы. Наведите курсор — заметите слабое свечение,
+    нажмите — улика будет изъята в протокол.
+  </p>
+  <svg class="crime-scene reveal" viewBox="0 0 960 480" preserveAspectRatio="xMidYMid slice">
+    <defs>
+      <radialGradient id="lampGlow" cx="50%" cy="50%" r="50%">
+        <stop offset="0%" stop-color="rgba(201,168,106,.35)"/>
+        <stop offset="100%" stop-color="rgba(201,168,106,0)"/>
+      </radialGradient>
+    </defs>
+    <rect width="960" height="480" fill="#0b1220"/>
+    <!-- небо -->
+    <circle cx="800" cy="80" r="46" fill="#c9d3dd" opacity=".5"/>
+    <circle cx="820" cy="72" r="40" fill="#0b1220"/>
+    <!-- дальний ряд домов -->
+    <g fill="#101a2e">
+      <rect x="0" y="180" width="140" height="120"/><rect x="160" y="140" width="70" height="160"/>
+      <rect x="260" y="200" width="100" height="100"/><polygon points="380,280 380,150 404,118 428,150 428,280"/>
+      <rect x="450" y="170" width="80" height="130"/><rect x="560" y="210" width="120" height="90"/>
+      <polygon points="700,280 700,130 726,98 752,130 752,280"/><rect x="780" y="160" width="70" height="140"/>
+      <rect x="880" y="190" width="80" height="110"/>
+    </g>
+    <!-- мостовая -->
+    <rect x="0" y="280" width="960" height="200" fill="#141d30"/>
+    <g stroke="rgba(201,211,221,.06)" stroke-width="2">
+      <line x1="0" y1="320" x2="960" y2="320"/><line x1="0" y1="370" x2="960" y2="370"/>
+      <line x1="0" y1="430" x2="960" y2="430"/>
+      <line x1="120" y1="280" x2="60" y2="480"/><line x1="320" y1="280" x2="290" y2="480"/>
+      <line x1="560" y1="280" x2="570" y2="480"/><line x1="800" y1="280" x2="860" y2="480"/>
+    </g>
+    <!-- окна -->
+    <g fill="#c9a86a" opacity=".45">
+      <rect x="176" y="160" width="7" height="9"/><rect x="196" y="190" width="7" height="9"/>
+      <rect x="286" y="220" width="7" height="9"/><rect x="392" y="170" width="7" height="9"/>
+      <rect x="472" y="200" width="7" height="9"/><rect x="592" y="230" width="7" height="9"/>
+      <rect x="714" y="160" width="7" height="9"/><rect x="798" y="190" width="7" height="9"/>
+      <rect x="902" y="215" width="7" height="9"/>
+    </g>
+    <!-- фонари -->
+    <g>
+      <circle cx="120" cy="290" r="46" fill="url(#lampGlow)"/>
+      <rect x="118" y="290" width="4" height="60" fill="#1a253a"/>
+      <circle cx="120" cy="286" r="9" fill="#c9a86a"/>
+      <circle cx="480" cy="292" r="52" fill="url(#lampGlow)"/>
+      <rect x="478" y="292" width="4" height="62" fill="#1a253a"/>
+      <circle cx="480" cy="288" r="10" fill="#c9a86a"/>
+      <circle cx="840" cy="288" r="42" fill="url(#lampGlow)"/>
+      <rect x="838" y="288" width="4" height="58" fill="#1a253a"/>
+      <circle cx="840" cy="284" r="9" fill="#c9a86a"/>
+    </g>
+    <!-- трамвайные пути -->
+    <g stroke="rgba(201,211,221,.12)" stroke-width="3">
+      <line x1="0" y1="460" x2="960" y2="400"/>
+      <line x1="0" y1="470" x2="960" y2="410"/>
+    </g>
+    <!-- тени прохожих -->
+    <g fill="#060b14">
+      <ellipse cx="300" cy="420" rx="26" ry="8" opacity=".7"/>
+      <path d="M288 420 L296 372 L306 372 L314 420 Z"/>
+      <ellipse cx="640" cy="440" rx="22" ry="7" opacity=".6"/>
+      <path d="M630 440 L637 398 L645 398 L652 440 Z"/>
+    </g>
+    <!-- скрытые улики -->
+    <g id="evidence">
+      <circle class="spot" id="u1" cx="150" cy="392" r="11"/>
+      <circle class="spot" id="u2" cx="492" cy="424" r="11"/>
+      <circle class="spot" id="u3" cx="812" cy="404" r="11"/>
+    </g>
+  </svg>
+  <div class="game-status reveal" id="footprintStatus">НАЙДЕНО: 0 / 3</div>
+</section>
+
+<footer class="reveal">
+  <span class="sigil">✦ ◆ ✦</span>
+  СИЛЬВЕРНИЯ ЖДЁТ СВОЕГО ДЕТЕКТИВА · ДЕЛО ЗАКРЫТЬ НЕВОЗМОЖНО
+</footer>
+
+<script>
+/* серебряная пыль */
+const cv=document.getElementById('dust'),cx=cv.getContext('2d');
+let W,H;const P=[];
+function size(){W=cv.width=innerWidth;H=cv.height=innerHeight}
+addEventListener('resize',size);size();
+for(let i=0;i<90;i++)P.push({x:Math.random()*W,y:Math.random()*H,r:Math.random()*1.8+.4,
+  s:Math.random()*.5+.15,a:Math.random()*.6+.2,d:Math.random()*6.28});
+(function loop(){cx.clearRect(0,0,W,H);
+  P.forEach(p=>{p.y-=p.s;p.d+=.01;p.x+=Math.sin(p.d)*.3;
+    if(p.y<-5){p.y=H+5;p.x=Math.random()*W}
+    cx.beginPath();cx.arc(p.x,p.y,p.r,0,6.28);
+    cx.fillStyle=`rgba(201,211,221,${p.a*(0.6+0.4*Math.sin(p.d*2))})`;
+    cx.shadowColor='rgba(201,211,221,.8)';cx.shadowBlur=6;cx.fill()});
+  requestAnimationFrame(loop)})();
+
+/* свет фонаря */
+const glow=document.querySelector('.lamp-glow');
+addEventListener('mousemove',e=>{glow.style.left=e.clientX+'px';glow.style.top=e.clientY+'px'});
+
+/* дедукционная доска */
+const clues=[...document.querySelectorAll('[data-clue]')],bar=document.getElementById('barFill'),
+      bt=document.getElementById('barText');
+clues.forEach(c=>c.addEventListener('click',()=>{
+  c.classList.toggle('found');
+  const n=clues.filter(x=>x.classList.contains('found')).length;
+  bar.style.width=(n/clues.length*100)+'%';
+  bt.textContent=n+' / '+clues.length;
+  if(n===clues.length)bt.textContent='ДЕЛО ПРОЯСНЯЕТСЯ ✦';
+}));
+
+/* ============ МИНИ-ИГРА 1: ГАЗОВЫЙ ФОНАРЬ ============ */
+(function(){
+  const lamps=[...document.querySelectorAll('.lamp')];
+  const status=document.getElementById('lanternStatus');
+  let sequence=[],current=0,attempts=3,locked=false;
+
+  function newSequence(){
+    sequence=[0,1,2,3];
+    for(let i=sequence.length-1;i>0;i--){ // перемешиваем
+      const j=Math.floor(Math.random()*(i+1));
+      [sequence[i],sequence[j]]=[sequence[j],sequence[i]];
+    }
+  }
+  newSequence();
+
+  lamps.forEach((l,i)=>{
+    l.addEventListener('click',()=>{
+      if(locked||attempts<=0)return;
+      if(i===sequence[current]){
+        l.classList.add('on');
+        current++;
+        if(current===sequence.length){
+          status.textContent='ШИФР РАЗГАДАН ✦ КАНАЦЕЛЯРИЯ ПЕРЕДАЁТ ПРИВЕТ';
+          status.classList.add('win');
+          setTimeout(()=>{
+            lamps.forEach(x=>x.classList.remove('on'));
+            current=0;newSequence();locked=false;
+            status.classList.remove('win');
+            status.textContent='НОВЫЙ ШИФР · ПОПЫТОК: 3';
+          },2000);
+          locked=true;
+        }
+      }else{
+        attempts--;
+        l.classList.add('shake');
+        setTimeout(()=>l.classList.remove('shake'),350);
+        if(attempts<=0){
+          status.textContent='СИГНАЛ ПОТЕРЯН';
+          locked=true;
+          setTimeout(()=>{
+            lamps.forEach(x=>x.classList.remove('on'));
+            current=0;attempts=3;newSequence();locked=false;
+            status.textContent='ПОПЫТОК: 3';
+          },1200);
+        }else{
+          status.textContent='ПОПЫТОК: '+attempts;
+        }
+      }
+    });
+  });
+})();
+
+/* ============ МИНИ-ИГРА 2: ШИФР КАНЦЕЛЯРИИ ============ */
+(function(){
+  const clueCards=[...document.querySelectorAll('#cluesCol .card-small')];
+  const susCards=[...document.querySelectorAll('#suspectsCol .card-small')];
+  const status=document.getElementById('cipherStatus');
+  let selClue=null,selSus=null,matched=0,total=3;
+
+  function clearShake(c){setTimeout(()=>c.classList.remove('shake'),350)}
+  function resetSelection(){
+    if(selClue)selClue.classList.remove('selected');
+    if(selSus)selSus.classList.remove('selected');
+    selClue=selSus=null;
+  }
+
+  function tryMatch(){
+    if(!selClue||!selSus)return;
+    if(selClue.dataset.pair===selSus.dataset.pair){
+      selClue.classList.remove('selected');selSus.classList.remove('selected');
+      selClue.classList.add('matched');selSus.classList.add('matched');
+      selClue=selSus=null;matched++;
+      status.textContent='ПАРЫ: '+matched+' / '+total;
+      if(matched===total){
+        status.textContent='ДЕЛО ПРОЯСНЯЕТСЯ ✦ ВСЕ НИТИ СВЯЗАНЫ';
+        status.classList.add('win');
+      }
+    }else{
+      selClue.classList.add('shake');selSus.classList.add('shake');
+      clearShake(selClue);clearShake(selSus);
+      resetSelection();
+    }
+  }
+
+  function bindCard(card,type){
+    card.addEventListener('click',()=>{
+      if(card.classList.contains('matched'))return;
+      const cur=(type==='clue')?selClue:selSus;
+      if(cur===card){ // повторный клик — снять выбор
+        card.classList.remove('selected');
+        if(type==='clue')selClue=null;else selSus=null;
+        return;
+      }
+      if(cur)cur.classList.remove('selected');
+      card.classList.add('selected');
+      if(type==='clue')selClue=card;else selSus=card;
+      tryMatch();
+    });
+  }
+  clueCards.forEach(c=>bindCard(c,'clue'));
+  susCards.forEach(c=>bindCard(c,'sus'));
+})();
+
+/* ============ МИНИ-ИГРА 3: СЛЕДЫ НА ПОЛУ ============ */
+(function(){
+  const spots=[...document.querySelectorAll('.crime-scene .spot')];
+  const status=document.getElementById('footprintStatus');
+  const foundTexts={
+    u1:'ПЕПЕЛЬНЫЙ СЛЕД САПОГА — ВЕДЁТ К ЭКСПРЕССУ',
+    u2:'СКРЕЖАТАЯ СЕРЬГА — КАПЛЯ СЕРЕБРИЯ',
+    u3:'ОБРЫВОК ШЁЛКОВОЙ ЛЕНТЫ — ТАКОЙ НОСЯТ НА БАЛУ'
+  };
+  let found=0;
+  spots.forEach(sp=>{
+    sp.addEventListener('click',()=>{
+      if(sp.classList.contains('found'))return;
+      sp.classList.add('found');
+      found++;
+      if(found===spots.length){
+        status.textContent='СЛЕДЫ ПРОЧИТАНЫ ✦ СТОП-КАДР ДЛЯ КАНЦЕЛЯРИИ';
+        status.classList.add('win');
+      }else{
+        status.textContent=foundTexts[sp.id]+' · НАЙДЕНО: '+found+' / '+spots.length;
+      }
+    });
+  });
+})();
+
+/* появление при скролле */
+const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.target.classList.add('on');io.unobserve(e.target)}}),{threshold:.15});
+document.querySelectorAll('.reveal').forEach(el=>io.observe(el));
+</script>
+</body>
+</html>
